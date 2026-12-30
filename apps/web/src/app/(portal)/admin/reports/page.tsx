@@ -55,11 +55,12 @@ function getDateRange(period: string, month: string, quarter: string, year: stri
     return { from: istStart(fromDate), to: exclusiveEnd.toISOString() };
   }
   const startMonth = period === "monthly" ? Number(month) : period === "quarterly" ? (Number(quarter) - 1) * 3 : 0;
-  const endYear = period === "yearly" ? Number(year) + 1 : Number(year);
-  const endMonth = period === "monthly" ? startMonth + 1 : period === "quarterly" ? startMonth + 3 : 0;
+  const months = period === "monthly" ? 1 : period === "quarterly" ? 3 : 12;
+  // Normalize overflow into January before applying the IST midnight offset.
+  const endDate = new Date(Date.UTC(Number(year), startMonth + months, 1));
   return {
     from: istStart(`${year}-${String(startMonth + 1).padStart(2, "0")}-01`),
-    to: istStart(`${endYear}-${String(endMonth + 1).padStart(2, "0")}-01`),
+    to: istStart(endDate.toISOString().slice(0, 10)),
   };
 }
 
