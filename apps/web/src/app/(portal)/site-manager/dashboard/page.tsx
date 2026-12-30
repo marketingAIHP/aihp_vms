@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchJson } from "@/lib/api";
 import { indiaToday } from "@/lib/format";
+import { VisitorTrendChart } from "@/components/app/analytics-chart";
 import { MetricCard } from "@/components/app/metric-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ export default function SiteManagerDashboardPage() {
     queryKey: ["site-manager-overview", site],
     queryFn: () =>
       fetchJson<{
+        trends: Array<{ month: string; visitors: number }>;
         summary: {
           todaysVisitors: number;
           checkedInVisitors: number;
@@ -39,6 +41,8 @@ export default function SiteManagerDashboardPage() {
         <MetricCard href={`/site-manager/visitors?status=CHECKED_OUT&date=${today}`} label="Checked Out" value={data.summary.checkedOutVisitors} helper="Checked out today" />
         <MetricCard href="/site-manager/visitors" label="Total Visitors" value={data.summary.totalVisitors} helper="All walk-in records for your site" />
       </div>
+
+      <VisitorTrendChart data={data.trends} />
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="border-border/70">

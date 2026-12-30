@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/route-auth";
-import { formatIndiaDate, indiaToday } from "@/lib/format";
-import { fetchAssignedSites, fetchNotifications, fetchProfileByEmail, fetchVisits, mapNotification } from "@/lib/server/live-data";
+import { fetchAssignedSites, fetchMonthlyTrends, fetchVisitSummary, fetchNotifications, fetchProfileByEmail, fetchVisits, mapNotification } from "@/lib/server/live-data";
 
 export async function GET(request: Request) {
   try {
@@ -12,24 +11,25 @@ export async function GET(request: Request) {
     const allowedSiteNames = assignedSites.map((site) => site.name);
     if (!allowedSiteNames.length) return NextResponse.json({ message: "No sites are assigned to this site manager." }, { status: 403 });
     if (siteFilter && !allowedSiteNames.includes(siteFilter)) return NextResponse.json({ message: "Unauthorized site." }, { status: 403 });
-    const [visits, notifications] = await Promise.all([
-      fetchVisits(),
-      fetchNotifications()
+    const sites = siteFilter ? [siteFilter] : allowedSiteNames;
+    const [visits, notifications, trends, summary] = await Promise.all([
+      fetchVisits({ sites, limit: 5 }),
+      fetchNotifications(),
+      fetchMonthlyTrends(sites),
+      fetchVisitSummary(sites)
     ]);
 
-    const scopedVisits = visits.filter((visit) => allowedSiteNames.includes(visit.siteName) && (!siteFilter || visit.siteName === siteFilter));
-    const today = indiaToday();
-
     return NextResponse.json({
+      trends,
       summary: {
-        todaysVisitors: scopedVisits.filter((visit) => formatIndiaDate(visit.checkInAt) === today).length,
-        checkedInVisitors: scopedVisits.filter((visit) => visit.status === "CHECKED_IN" && formatIndiaDate(visit.checkInAt) === today).length,
-        checkedOutVisitors: scopedVisits.filter((visit) => visit.status === "CHECKED_OUT" && formatIndiaDate(visit.checkOutAt ?? "") === today).length,
-        totalVisitors: scopedVisits.length
+        todaysVisitors: summary.visitorsToday,
+        checkedInVisitors: summary.checkedIn,
+        checkedOutVisitors: summary.checkedOut,
+        totalVisitors: summary.totalVisitors
       },
       sites: assignedSites.map(({ id, name }) => ({ id, name })),
       selectedSite: siteFilter ?? "all",
-      visits: scopedVisits.slice(0, 5),
+      visits,
       notifications: notifications
         .map((item) => mapNotification(item))
         .filter((item) => item.userId === profile?.id)

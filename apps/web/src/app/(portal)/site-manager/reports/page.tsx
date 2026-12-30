@@ -36,7 +36,7 @@ export default function SiteManagerReportsPage() {
     Company: visit.companyName ?? "-",
     Purpose: visit.purposeOfVisit ?? "-",
     "Vehicle Number": vehicleNumberFromRemarks(visit.remarks),
-    Status: visit.status ?? "-",
+    "Company to Visit": visit.companyToVisit || "-",
     "Check-In": visit.checkInAt ?? "-",
     "Check-Out": visit.checkOutAt ?? "-",
   }));

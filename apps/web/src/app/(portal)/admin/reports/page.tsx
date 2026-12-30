@@ -19,7 +19,7 @@ const columnLabels: Record<string, string> = {
   siteName: "Site",
   companyName: "Company",
   purposeOfVisit: "Purpose",
-  status: "Status",
+  companyToVisit: "Company to Visit",
   checkInAt: "Check-In",
   checkOutAt: "Check-Out",
   vehicleNumber: "Vehicle Number",
@@ -124,7 +124,7 @@ export default function AdminReportsPage() {
   if (isLoading) return <div className="py-16 text-center text-sm text-muted-foreground">Loading report data…</div>;
   if (error || !data) return <div className="py-16 text-center text-sm text-destructive">Unable to load report data. Please refresh the page.</div>;
 
-  const columns = ["visitorName", "mobileNumber", "siteManagerName", "siteName", "companyName", "purposeOfVisit", "vehicleNumber", "status", "checkInAt", "checkOutAt"];
+  const columns = ["visitorName", "mobileNumber", "siteManagerName", "siteName", "companyName", "purposeOfVisit", "vehicleNumber", "companyToVisit", "checkInAt", "checkOutAt"];
   const reportRows = filteredSourceRows.map((row) =>
     Object.fromEntries(columns.map((column) => [column, formatReportValue(column, row[column], row)]))
   );

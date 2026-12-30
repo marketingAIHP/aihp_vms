@@ -266,32 +266,29 @@ export function mapAudit(row: AuditRow) {
   };
 }
 
-export function buildMonthlyTrends(visits: VisitRecord[]) {
-  const formatter = new Intl.DateTimeFormat("en", { month: "short" });
-  const buckets = new Map<string, number>();
+function visitCount(sites?: string[]) {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) throw new Error("Supabase is not configured for the web app.");
+  const query = supabase.from("visits").select("id", { count: "exact", head: true });
+  return sites ? query.in("building", sites) : query;
+}
 
-  for (let index = 5; index >= 0; index -= 1) {
-    const date = new Date();
-    date.setMonth(date.getMonth() - index);
-    const key = `${date.getFullYear()}-${date.getMonth()}`;
-    buckets.set(key, 0);
-  }
+export async function fetchMonthlyTrends(sites?: string[]) {
+  const [year, month] = indiaToday().split("-").map(Number);
+  const formatter = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+  const firstDay = (offset: number) => new Date(Date.UTC(year, month - 1 + offset, 1));
+  const boundary = (date: Date) => indiaDayBounds(date.toISOString().slice(0, 10)).todayStart.toISOString();
 
-  for (const visit of visits) {
-    const date = new Date(visit.checkInAt);
-    const key = `${date.getFullYear()}-${date.getMonth()}`;
-    if (buckets.has(key)) {
-      buckets.set(key, (buckets.get(key) ?? 0) + 1);
-    }
-  }
-
-  return Array.from(buckets.entries()).map(([key, count]) => {
-    const [year, month] = key.split("-");
-    return {
-      month: formatter.format(new Date(Number(year), Number(month), 1)),
-      visitors: count
-    };
-  });
+  return Promise.all(Array.from({ length: 6 }, async (_, index) => {
+    const start = firstDay(index - 5);
+    const end = firstDay(index - 4);
+    const { count, error } = await visitCount(sites)
+      .not("status", "in", "(CANCELLED,DENIED)")
+      .gte("checked_in_at", boundary(start))
+      .lt("checked_in_at", boundary(end));
+    if (error || count == null) throw new Error(error?.message ?? "Missing monthly visit count");
+    return { month: formatter.format(start), visitors: count };
+  }));
 }
 
 export function buildReportSummary(visits: VisitRecord[], totalSites: number, totalSiteManagers: number): ReportSummary {
@@ -306,19 +303,16 @@ export function buildReportSummary(visits: VisitRecord[], totalSites: number, to
   };
 }
 
-export async function fetchVisitSummary(): Promise<Pick<ReportSummary, "visitorsToday" | "checkedIn" | "checkedOut" | "totalVisitors">> {
-  const supabase = getSupabaseAdminClient();
-  if (!supabase) throw new Error("Supabase is not configured for the web app.");
-
+export async function fetchVisitSummary(sites?: string[]): Promise<Pick<ReportSummary, "visitorsToday" | "checkedIn" | "checkedOut" | "totalVisitors">> {
   const { todayStart, tomorrowStart } = indiaDayBounds();
   const todayStartIso = todayStart.toISOString();
   const tomorrowStartIso = tomorrowStart.toISOString();
-  const activeVisits = () => supabase.from("visits").select("id", { count: "exact", head: true }).not("status", "in", "(CANCELLED,DENIED)");
+  const activeVisits = () => visitCount(sites).not("status", "in", "(CANCELLED,DENIED)");
 
   const [total, checkedIn, checkedOut, visitorsToday] = await Promise.all([
     activeVisits(),
-    supabase.from("visits").select("id", { count: "exact", head: true }).eq("status", "CHECKED_IN").is("exited_at", null).gte("checked_in_at", todayStartIso).lt("checked_in_at", tomorrowStartIso),
-    supabase.from("visits").select("id", { count: "exact", head: true }).not("exited_at", "is", null).gte("exited_at", todayStartIso).lt("exited_at", tomorrowStartIso),
+    visitCount(sites).eq("status", "CHECKED_IN").is("exited_at", null).gte("checked_in_at", todayStartIso).lt("checked_in_at", tomorrowStartIso),
+    visitCount(sites).not("exited_at", "is", null).gte("exited_at", todayStartIso).lt("exited_at", tomorrowStartIso),
     activeVisits().gte("checked_in_at", todayStartIso).lt("checked_in_at", tomorrowStartIso)
   ]);
 
@@ -399,6 +393,7 @@ export async function fetchVisits(options?: {
   from?: string;
   limit?: number;
   site?: string;
+  sites?: string[];
   siteOrManager?: { site: string; siteManagerId: string };
   siteManagerId?: string;
   status?: VisitRecord["status"];
@@ -417,6 +412,7 @@ export async function fetchVisits(options?: {
   if (options?.from) query = query.gte("checked_in_at", options.from);
   if (options?.to) query = query.lt("checked_in_at", options.to);
   if (options?.site) query = query.eq("building", options.site);
+  if (options?.sites) query = query.in("building", options.sites).not("status", "in", "(CANCELLED,DENIED)");
   if (options?.siteOrManager) {
     query = query.or(
       `building.eq.${quotePostgrestValue(options.siteOrManager.site)},host_user_id.eq.${options.siteOrManager.siteManagerId}`

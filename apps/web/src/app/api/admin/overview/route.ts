@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/route-auth";
-import { buildMonthlyTrends, fetchAuditLogs, fetchProfiles, fetchSites, fetchVisitSummary, fetchVisits, mapAudit } from "@/lib/server/live-data";
+import { fetchMonthlyTrends, fetchAuditLogs, fetchProfiles, fetchSites, fetchVisitSummary, fetchVisits, mapAudit } from "@/lib/server/live-data";
 
 export async function GET() {
   try {
     await requireApiRole("admin");
 
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
-    sixMonthsAgo.setDate(1);
-    sixMonthsAgo.setHours(0, 0, 0, 0);
-
-    const [recentVisits, profiles, sites, auditLogs, visitSummary] = await Promise.all([
-      fetchVisits({ from: sixMonthsAgo.toISOString() }),
+    const [trends, recentVisits, profiles, sites, auditLogs, visitSummary] = await Promise.all([
+      fetchMonthlyTrends(),
+      fetchVisits({ limit: 6 }),
       fetchProfiles(),
       fetchSites({ includeImages: false }),
       fetchAuditLogs(50),
@@ -46,7 +42,7 @@ export async function GET() {
 
     return NextResponse.json({
       summary,
-      trends: buildMonthlyTrends(recentVisits),
+      trends,
       distribution: [
         { name: "Checked In", value: visitSummary.checkedIn },
         { name: "Checked Out", value: visitSummary.checkedOut }
